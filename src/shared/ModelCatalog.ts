@@ -91,32 +91,101 @@ export const MODEL_CATALOG: Record<string, ModelInfo> = {
 		order: 10,
 		pricing: { inputPerMTok: 0.1, outputPerMTok: 0.4, cacheReadPerMTok: 0.1 },
 	},
+	MODEL_PLACEHOLDER_M50: {
+		displayName: 'Gemini Function',
+		color: '#9AA0A6',
+		order: 50,
+	},
 };
 
 /** Default color for unknown models */
 const DEFAULT_COLOR = '#6B7280';
 
+/** Runtime-discovered models (from responseModel metadata) */
+const _dynamicModels: Record<string, ModelInfo> = {};
+
+/**
+ * Generates a deterministic color from a string so unknown models
+ * get a stable chart color without needing a catalog update.
+ */
+function _hashColor(str: string): string {
+	let hash = 0;
+	for (let i = 0; i < str.length; i++) {
+		hash = str.charCodeAt(i) + ((hash << 5) - hash);
+	}
+	const hue = Math.abs(hash) % 360;
+	return `hsl(${hue}, 65%, 55%)`;
+}
+
 /**
  * Resolves a model ID to its human-readable display name.
+ *
+ * Resolution order:
+ *   1. Static catalog lookup by modelId
+ *   2. If modelId is a placeholder and responseModel is provided, use responseModel
+ *   3. Check dynamic (runtime-discovered) models
+ *   4. Fall through to raw modelId
  */
-export function getModelDisplayName(modelId: string): string {
-	return MODEL_CATALOG[modelId]?.displayName || modelId;
+export function getModelDisplayName(modelId: string, responseModel?: string): string {
+	// 1. Static catalog hit
+	if (MODEL_CATALOG[modelId]) {
+		return MODEL_CATALOG[modelId].displayName;
+	}
+
+	// 2. Unknown placeholder with responseModel metadata → register dynamically
+	if (responseModel && modelId.startsWith('MODEL_PLACEHOLDER')) {
+		const displayName = _formatResponseModel(responseModel);
+		if (!_dynamicModels[modelId]) {
+			const order = 100 + Object.keys(_dynamicModels).length;
+			_dynamicModels[modelId] = {
+				displayName,
+				color: _hashColor(displayName),
+				order,
+			};
+		}
+		return displayName;
+	}
+
+	// 3. Previously discovered dynamic model
+	if (_dynamicModels[modelId]) {
+		return _dynamicModels[modelId].displayName;
+	}
+
+	// 4. Fallback
+	return modelId;
+}
+
+/**
+ * Converts a responseModel string like 'claude-sonnet-4.6' into 'Claude Sonnet 4.6'.
+ * Preserves dots (version numbers) — only splits on hyphens and underscores.
+ */
+function _formatResponseModel(name: string): string {
+	return name
+		.replace(/[-_]/g, ' ')
+		.replace(/\b[a-z]/g, (c) => c.toUpperCase())
+		.trim();
 }
 
 /**
  * Gets the chart color for a model ID.
  */
 export function getModelColor(modelId: string): string {
-	return MODEL_CATALOG[modelId]?.color || DEFAULT_COLOR;
+	return MODEL_CATALOG[modelId]?.color || _dynamicModels[modelId]?.color || DEFAULT_COLOR;
 }
 
 /**
- * Returns a map of display name -> color for use in webviews
+ * Returns a map of display name -> color for use in webviews.
+ * Includes both static catalog and dynamically discovered models.
  */
 export function getDisplayNameColorMap(): Record<string, string> {
 	const map: Record<string, string> = {};
 	for (const info of Object.values(MODEL_CATALOG)) {
 		map[info.displayName] = info.color;
+	}
+	for (const info of Object.values(_dynamicModels)) {
+		if (!map[info.displayName]) {
+			map[info.displayName] = info.color;
+		}
 	}
 	return map;
 }

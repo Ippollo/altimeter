@@ -235,6 +235,10 @@
 						document.getElementById('loadingMessage').textContent = message.message;
 						break;
 					case 'statsReady':
+						// Merge dynamic colors discovered during data processing
+						if (message.colors) {
+							Object.assign(MODEL_COLORS, message.colors);
+						}
 						showStats(message.data, message.cost);
 						break;
 					case 'error':

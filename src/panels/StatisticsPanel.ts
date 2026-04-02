@@ -125,7 +125,12 @@ export class StatisticsPanel {
 				if (baseMap.size > 0) {
 					const diskStats = this._finalizeDailyMap(baseMap);
 					const costData = this._computeCostPayload(diskStats);
-					this._postMessage({ command: 'statsReady', data: diskStats, cost: costData });
+					this._postMessage({
+						command: 'statsReady',
+						data: diskStats,
+						cost: costData,
+						colors: getDisplayNameColorMap(),
+					});
 					this._postMessage({
 						command: 'notice',
 						message: 'Language server not connected. Showing persisted history only.',
@@ -174,7 +179,12 @@ export class StatisticsPanel {
 			const mergedStats = this._finalizeDailyMap(mergedMap);
 
 			const costData = this._computeCostPayload(mergedStats);
-			this._postMessage({ command: 'statsReady', data: mergedStats, cost: costData });
+			this._postMessage({
+				command: 'statsReady',
+				data: mergedStats,
+				cost: costData,
+				colors: getDisplayNameColorMap(),
+			});
 			logger.info(
 				`[StatisticsPanel] Rendered ${mergedStats.length} days (${liveRecords.length} live + disk history)`,
 			);
@@ -194,7 +204,12 @@ export class StatisticsPanel {
 			if (baseMap.size > 0) {
 				const diskStats = this._finalizeDailyMap(baseMap);
 				const costData = this._computeCostPayload(diskStats);
-				this._postMessage({ command: 'statsReady', data: diskStats, cost: costData });
+				this._postMessage({
+					command: 'statsReady',
+					data: diskStats,
+					cost: costData,
+					colors: getDisplayNameColorMap(),
+				});
 				this._postMessage({
 					command: 'notice',
 					message: 'Live fetch failed. Showing persisted history only.',

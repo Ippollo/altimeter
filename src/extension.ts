@@ -16,7 +16,6 @@ import sidebarHtml from './panels/templates/sidebar.html';
 
 let client: LSClient | undefined;
 const cache = new CacheManager();
-const colorMap = getDisplayNameColorMap();
 const DEFAULT_MODEL_COLOR = '#6B7280';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -279,12 +278,15 @@ class AltimeterViewProvider implements vscode.WebviewViewProvider {
 			const totalInput = s.totalInput + s.totalCacheRead;
 			const cacheEff = totalInput > 0 ? ((s.totalCacheRead / totalInput) * 100).toFixed(1) : '0';
 
+			// Rebuild color map each render so dynamic models are included
+			const currentColorMap = getDisplayNameColorMap();
+
 			// Prepare Chart Data
 			const inputData = s.modelBreakdown
 				.map((m) => ({
 					label: m.displayName,
 					value: m.input + m.cacheRead,
-					color: colorMap[m.displayName] || DEFAULT_MODEL_COLOR,
+					color: currentColorMap[m.displayName] || DEFAULT_MODEL_COLOR,
 				}))
 				.filter((d) => d.value > 0);
 			// Reverse for stacking order (optional, but usually better visual)
@@ -294,7 +296,7 @@ class AltimeterViewProvider implements vscode.WebviewViewProvider {
 				.map((m) => ({
 					label: m.displayName,
 					value: m.output,
-					color: colorMap[m.displayName] || DEFAULT_MODEL_COLOR,
+					color: currentColorMap[m.displayName] || DEFAULT_MODEL_COLOR,
 				}))
 				.filter((d) => d.value > 0);
 			outputData.reverse();
@@ -305,7 +307,7 @@ class AltimeterViewProvider implements vscode.WebviewViewProvider {
 				.map((m) => {
 					const mInput = m.input + m.cacheRead;
 					const mEff = mInput > 0 ? ((m.cacheRead / mInput) * 100).toFixed(1) : '0';
-					const color = colorMap[m.displayName] || DEFAULT_MODEL_COLOR;
+					const color = currentColorMap[m.displayName] || DEFAULT_MODEL_COLOR;
 					return `
 					<div class="model-row">
 						<span class="dot" style="background:${color}"></span>

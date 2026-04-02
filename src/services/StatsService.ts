@@ -56,13 +56,40 @@ export class StatsService {
 		const modelStats: Record<string, ModelStats> = {};
 		const total = this.createEmptyStats();
 
+		// Pre-scan: collect responseModel mappings so every occurrence of a
+		// placeholder resolves consistently, even if only one item has it.
+		const responseModelMap: Record<string, string> = {};
+		for (const item of metadata) {
+			const chatModel = item.chatModel || {};
+			const usage = chatModel.usage || {};
+			const rawModel = usage.model || chatModel.model;
+			const rm = chatModel.responseModel || usage.responseModel;
+			if (rawModel && rm) {
+				responseModelMap[rawModel] = rm;
+			}
+		}
+		if (steps && steps.length > 0) {
+			for (const step of steps) {
+				const usage = step.modelUsage || step.metadata?.modelUsage;
+				if (usage) {
+					const raw = usage.model;
+					const rm = usage.responseModel || step.metadata?.responseModel;
+					if (raw && rm) {
+						responseModelMap[raw] = rm;
+					}
+				}
+			}
+		}
+
 		// 1. Process Metadata (Standard Stats)
 		metadata.forEach((item, index) => {
 			const chatModel = item.chatModel || {};
 			const usage = chatModel.usage || {};
 
 			const rawModel = usage.model || chatModel.model || 'Unknown';
-			const displayName = getModelDisplayName(rawModel);
+			const responseModel =
+				responseModelMap[rawModel] || chatModel.responseModel || usage.responseModel;
+			const displayName = getModelDisplayName(rawModel, responseModel);
 
 			if (!modelStats[displayName]) {
 				modelStats[displayName] = {
@@ -102,7 +129,9 @@ export class StatsService {
 				const usage = step.modelUsage || step.metadata?.modelUsage;
 				if (usage) {
 					const raw = usage.model || 'Unknown';
-					const displayName = getModelDisplayName(raw);
+					const responseModel =
+						responseModelMap[raw] || usage.responseModel || step.metadata?.responseModel;
+					const displayName = getModelDisplayName(raw, responseModel);
 
 					if (!modelStats[displayName]) {
 						modelStats[displayName] = {
