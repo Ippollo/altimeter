@@ -5,7 +5,7 @@
  * aggregated daily stats for chart visualization.
  */
 
-import { getModelDisplayName } from '../shared/ModelCatalog';
+import { getModelDisplayName, ensureModelColor } from '../shared/ModelCatalog';
 import { DailyModelStats, PersistedConversation } from '../shared/types';
 
 interface CascadeTrajectory {
@@ -71,16 +71,24 @@ export class DailyStatsAggregator {
 			}
 			const dayStats = dailyMap.get(dateStr)!;
 
-			for (const [model, stats] of Object.entries(conv.models)) {
-				if (!dayStats.models[model]) {
-					dayStats.models[model] = {
+			for (const [modelKey, stats] of Object.entries(conv.models)) {
+				// Self-heal: If an old placeholder string was persisted before we added it to the
+				// catalog, getModelDisplayName will upgrade it to the new catalog display name.
+				// If it's already a display name like "Claude Sonnet 4 6", it passes through unchanged.
+				const resolvedModel = getModelDisplayName(modelKey);
+
+				// Ensure this string exists in the color map
+				ensureModelColor(resolvedModel);
+
+				if (!dayStats.models[resolvedModel]) {
+					dayStats.models[resolvedModel] = {
 						inputTokens: 0,
 						outputTokens: 0,
 						cacheReadTokens: 0,
 						calls: 0,
 					};
 				}
-				const m = dayStats.models[model];
+				const m = dayStats.models[resolvedModel];
 				m.inputTokens += stats.inputTokens;
 				m.outputTokens += stats.outputTokens;
 				m.cacheReadTokens += stats.cacheReadTokens;
@@ -237,6 +245,8 @@ export class DailyStatsAggregator {
 		const rawModel = usage.model || item.chatModel?.model || 'Unknown';
 		const displayName = getModelDisplayName(rawModel);
 
+		ensureModelColor(displayName);
+
 		const input = this.toNumber(usage.inputTokens);
 		const output = this.toNumber(usage.outputTokens);
 		const cacheRead = this.toNumber(usage.cacheReadTokens);
@@ -290,6 +300,8 @@ export class DailyStatsAggregator {
 	private static addStepToDay(day: DailyModelStats, usage: any): void {
 		const rawModel = usage.model || 'Unknown';
 		const displayName = getModelDisplayName(rawModel);
+
+		ensureModelColor(displayName);
 
 		const input = this.toNumber(usage.inputTokens);
 		const output = this.toNumber(usage.outputTokens);

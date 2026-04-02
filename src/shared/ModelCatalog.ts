@@ -174,6 +174,34 @@ export function getModelColor(modelId: string): string {
 }
 
 /**
+ * Ensures a color is generated for a display name loaded from persistence,
+ * which might bypass the standard responseModel metadata discovery.
+ */
+export function ensureModelColor(displayName: string): void {
+	// If it's already in the static catalog, we're good
+	for (const info of Object.values(MODEL_CATALOG)) {
+		if (info.displayName === displayName) {
+			return;
+		}
+	}
+
+	// Check if already in dynamic
+	for (const info of Object.values(_dynamicModels)) {
+		if (info.displayName === displayName) {
+			return;
+		}
+	}
+
+	// Register it dynamically keyed by the display name itself
+	const order = 100 + Object.keys(_dynamicModels).length;
+	_dynamicModels[displayName] = {
+		displayName,
+		color: _hashColor(displayName),
+		order,
+	};
+}
+
+/**
  * Returns a map of display name -> color for use in webviews.
  * Includes both static catalog and dynamically discovered models.
  */
@@ -199,6 +227,11 @@ export function getModelOrder(displayName: string): number {
 			return info.order;
 		}
 	}
+	for (const info of Object.values(_dynamicModels)) {
+		if (info.displayName === displayName) {
+			return info.order;
+		}
+	}
 	return 999;
 }
 
@@ -206,9 +239,9 @@ export function getModelOrder(displayName: string): number {
  * Returns a list of display names sorted by their defined order.
  */
 export function getOrderedDisplayNames(): string[] {
-	return Object.values(MODEL_CATALOG)
-		.sort((a, b) => a.order - b.order)
-		.map((info) => info.displayName);
+	const allModels = [...Object.values(MODEL_CATALOG), ...Object.values(_dynamicModels)];
+
+	return allModels.sort((a, b) => a.order - b.order).map((info) => info.displayName);
 }
 
 /** Pricing shape exposed for CostService consumers. */
