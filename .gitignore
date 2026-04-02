@@ -6,3 +6,5 @@ node_modules
 webview-ui/build
 webview-ui/node_modules
 resources/libs/
+.bot.lock
+antigravity.db
