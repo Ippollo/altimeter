@@ -86,6 +86,23 @@
 					"type": "boolean",
 					"default": false,
 					"description": "Whether the token distribution charts are expanded by default in the sidebar."
+				},
+				"altimeter.historyDays": {
+					"type": "number",
+					"default": 30,
+					"minimum": 1,
+					"maximum": 90,
+					"description": "How many days of token history to display in the Statistics panel. History beyond recent LS memory is read from the local JSONL log."
+				},
+				"altimeter.persistHistory": {
+					"type": "boolean",
+					"default": true,
+					"description": "Whether to persist token usage history to disk. When enabled, history survives IDE and Language Server restarts. Disable to opt out of local storage."
+				},
+				"altimeter.showEstimatedCost": {
+					"type": "boolean",
+					"default": true,
+					"description": "Show estimated equivalent cost based on public API rates. These are approximations — actual billing depends on your subscription."
 				}
 			}
 		}

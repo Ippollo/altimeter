@@ -5,9 +5,12 @@ import { CacheManager } from './core/CacheManager';
 import { logger } from './core/Logger';
 import { StatsService } from './services/StatsService';
 import { ConversationService } from './services/ConversationService';
+import { PersistenceService } from './services/PersistenceService';
 import { StatisticsPanel } from './panels/StatisticsPanel';
 import { AggregatedStats } from './shared/types';
+import { buildPersistedRecord } from './shared/persistenceUtils';
 import { getDisplayNameColorMap } from './shared/ModelCatalog';
+import { CostService } from './services/CostService';
 import { TemplateEngine } from './shared/TemplateEngine';
 import sidebarHtml from './panels/templates/sidebar.html';
 
@@ -231,6 +234,22 @@ class AltimeterViewProvider implements vscode.WebviewViewProvider {
 
 			if (isNew) {
 				logger.info(`[Sidebar] Stats Update: ${finalStats.totalCalls} calls`);
+
+				// Persist the current conversation's stats to disk after each fresh fetch.
+				// Fire-and-forget: we don't block the sidebar render on disk writes.
+				const persist = vscode.workspace
+					.getConfiguration('altimeter')
+					.get<boolean>('persistHistory', true);
+				if (persist && latest?.cascadeId) {
+					const record = buildPersistedRecord(
+						latest.cascadeId,
+						latest.lastModifiedTime,
+						finalStats,
+					);
+					PersistenceService.upsertOne(record).catch((err) => {
+						logger.error(`[Sidebar] Persist error: ${err.message}`);
+					});
+				}
 			}
 			this._updateHtml({ stats: finalStats });
 		} catch (e: any) {
@@ -301,11 +320,44 @@ class AltimeterViewProvider implements vscode.WebviewViewProvider {
 				})
 				.join('');
 
+			// Estimate session cost if enabled
+			const showCost = vscode.workspace
+				.getConfiguration('altimeter')
+				.get<boolean>('showEstimatedCost', true);
+			let costRow = '';
+			if (showCost) {
+				// Build a temporary PersistedConversation to run through CostService
+				const models: Record<
+					string,
+					{ inputTokens: number; outputTokens: number; cacheReadTokens: number; calls: number }
+				> = {};
+				for (const m of s.modelBreakdown) {
+					models[m.displayName] = {
+						inputTokens: m.input,
+						outputTokens: m.output,
+						cacheReadTokens: m.cacheRead,
+						calls: m.calls,
+					};
+				}
+				const estimate = CostService.estimateFromPersisted([
+					{
+						cascadeId: 'session',
+						date: new Date().toISOString().slice(0, 10),
+						lastUpdated: new Date().toISOString(),
+						models,
+					},
+				]);
+				if (estimate.total > 0) {
+					costRow = `<div class="row"><span>Est. Cost</span><span class="value">${CostService.formatCost(estimate.total)}</span></div>`;
+				}
+			}
+
 			content = `
 				<div class="section">
 					<div class="row"><span>Input Tokens</span><span class="value">${totalInput.toLocaleString()}</span></div>
 					<div class="row"><span>Output Tokens</span><span class="value">${s.totalOutput.toLocaleString()}</span></div>
 					<div class="row"><span>API Calls</span><span class="value">${s.totalCalls.toLocaleString()}</span></div>
+					${costRow}
 				</div>
 
 				<div class="section">
@@ -447,9 +499,12 @@ class AltimeterViewProvider implements vscode.WebviewViewProvider {
 // ─────────────────────────────────────────────────────────────────────────────
 // Extension Activation
 // ─────────────────────────────────────────────────────────────────────────────
-export function activate(context: vscode.ExtensionContext) {
+export async function activate(context: vscode.ExtensionContext) {
 	logger.init();
 	logger.info('Altimeter is now active!');
+
+	// Initialize the persistence layer first — all other services may write to it.
+	await PersistenceService.init(context.globalStorageUri);
 
 	const provider = new AltimeterViewProvider(context.extensionUri);
 	context.subscriptions.push(

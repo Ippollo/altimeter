@@ -6,7 +6,7 @@
  */
 
 import { getModelDisplayName } from '../shared/ModelCatalog';
-import { DailyModelStats } from '../shared/types';
+import { DailyModelStats, PersistedConversation } from '../shared/types';
 
 interface CascadeTrajectory {
 	cascadeId: string;
@@ -49,6 +49,55 @@ export class DailyStatsAggregator {
 			const modified = new Date(c.lastModifiedTime);
 			return modified >= cutoffDate;
 		});
+	}
+
+	/**
+	 * Converts persisted conversation records into DailyModelStats.
+	 *
+	 * This is the fast read path used by the Statistics panel on open: it
+	 * incorporates disk history without another round-trip to the Language Server.
+	 * The LS fetch that follows will merge in any newer data.
+	 *
+	 * All dates in persisted records are already YYYY-MM-DD, so no extraction
+	 * logic is needed — we bucket directly.
+	 */
+	static aggregateFromPersisted(persisted: PersistedConversation[]): Map<string, DailyModelStats> {
+		const dailyMap = new Map<string, DailyModelStats>();
+
+		for (const conv of persisted) {
+			const dateStr = conv.date;
+			if (!dailyMap.has(dateStr)) {
+				dailyMap.set(dateStr, this.createEmptyDayStats(dateStr));
+			}
+			const dayStats = dailyMap.get(dateStr)!;
+
+			for (const [model, stats] of Object.entries(conv.models)) {
+				if (!dayStats.models[model]) {
+					dayStats.models[model] = {
+						inputTokens: 0,
+						outputTokens: 0,
+						cacheReadTokens: 0,
+						calls: 0,
+					};
+				}
+				const m = dayStats.models[model];
+				m.inputTokens += stats.inputTokens;
+				m.outputTokens += stats.outputTokens;
+				m.cacheReadTokens += stats.cacheReadTokens;
+				m.calls += stats.calls;
+
+				dayStats.totals.inputTokens += stats.inputTokens;
+				dayStats.totals.outputTokens += stats.outputTokens;
+				dayStats.totals.cacheReadTokens += stats.cacheReadTokens;
+			}
+		}
+
+		// Compute cache efficiency for each day
+		for (const day of dailyMap.values()) {
+			day.cacheEfficiency = this.calculateCacheEfficiency(day);
+		}
+
+		return dailyMap;
 	}
 
 	/**

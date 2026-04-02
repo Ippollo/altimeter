@@ -154,6 +154,15 @@
 				padding: 2px 8px;
 				border-radius: 10px;
 			}
+
+			.pricing-note {
+				margin-top: 20px;
+				padding: 8px 12px;
+				font-size: 0.8em;
+				opacity: 0.6;
+				font-style: italic;
+				border-top: 1px solid var(--vscode-panel-border);
+			}
 		</style>
 	</head>
 
@@ -161,17 +170,15 @@
 		<div id="initialState">
 			<div class="header">
 				<h1>📊 Token Usage Statistics</h1>
-				<p>Analyze your token usage breakdown across all models for the last 8 days.</p>
+				<p>Analyze your token usage breakdown across all models. Shows up to {{ historyDays }} days of history (including persisted data from previous sessions).</p>
 				<div class="notice">
 					Note: To refresh the data, please close and re-open this tab.
 					<br /><br />
-					Statistics rely on available local conversation history. Frequent switching may limit
-					historical data availability (e.g., full 8-day history might not be available).
+					History is persisted locally at: <code>{{ storagePath }}</code>
 				</div>
 			</div>
-			<button class="generate-btn" id="generateBtn" onclick="generateStats()">
-				Generate Statistics
-			</button>
+			<button class="generate-btn" id="generateBtn" onclick="generateStats()">Generate Statistics</button>
+			<button class="generate-btn export-btn" id="exportBtn" onclick="exportCsv()" style="margin-left: 8px">⬇ Export CSV</button>
 		</div>
 
 		<div id="loadingState" class="loading" style="display: none">
@@ -200,6 +207,8 @@
 			const vscode = acquireVsCodeApi();
 			const MODEL_COLORS = {{ colorsJson }};
 			const MODEL_ORDER = {{ orderJson }};
+			const SHOW_COST = {{ showEstimatedCost }};
+			const PRICING_DATE = '{{ pricingDate }}';
 			let inputChart = null;
 			let outputChart = null;
 
@@ -209,7 +218,14 @@
 				document.getElementById('errorState').style.display = 'none';
 				document.getElementById('chartsState').style.display = 'none';
 				document.getElementById('generateBtn').disabled = true;
+				if (document.getElementById('exportBtn')) {
+					document.getElementById('exportBtn').disabled = true;
+				}
 				vscode.postMessage({ command: 'generateStats' });
+			}
+
+			function exportCsv() {
+				vscode.postMessage({ command: 'exportCsv' });
 			}
 
 			window.addEventListener('message', event => {
@@ -219,10 +235,13 @@
 						document.getElementById('loadingMessage').textContent = message.message;
 						break;
 					case 'statsReady':
-						showStats(message.data);
+						showStats(message.data, message.cost);
 						break;
 					case 'error':
 						showError(message.message);
+						break;
+					case 'notice':
+						showNotice(message.message);
 						break;
 				}
 			});
@@ -231,15 +250,49 @@
 				document.getElementById('loadingState').style.display = 'none';
 				document.getElementById('errorState').style.display = 'block';
 				document.getElementById('errorMessage').textContent = msg;
-				document.getElementById('generateBtn').disabled = false;
+				if (document.getElementById('generateBtn')) document.getElementById('generateBtn').disabled = false;
+				if (document.getElementById('exportBtn')) document.getElementById('exportBtn').disabled = false;
 			}
 
-			function showStats(data) {
+			function showNotice(msg) {
+				// Append a dismissible notice banner below the charts
+				const existing = document.getElementById('notice-banner');
+				if (existing) existing.remove();
+				const banner = document.createElement('div');
+				banner.id = 'notice-banner';
+				banner.className = 'notice';
+				banner.textContent = '⚠ ' + msg;
+				document.getElementById('chartsState').prepend(banner);
+			}
+
+			function showStats(data, cost) {
 				document.getElementById('loadingState').style.display = 'none';
 				document.getElementById('chartsState').style.display = 'block';
+				if (document.getElementById('exportBtn')) document.getElementById('exportBtn').disabled = false;
+
+				// Show today's total as a quick summary bar
+				const todayStr = new Date().toISOString().slice(0, 10);
+				const today = data.find(d => d.date === todayStr);
+				if (today) {
+					const totalIn = today.totals.inputTokens + today.totals.cacheReadTokens;
+					const totalOut = today.totals.outputTokens;
+					const eff = totalIn > 0 ? Math.round((today.totals.cacheReadTokens / totalIn) * 100) : 0;
+					let todayBar = document.getElementById('today-bar');
+					if (!todayBar) {
+						todayBar = document.createElement('div');
+						todayBar.id = 'today-bar';
+						todayBar.style.cssText = 'margin-bottom:16px;padding:10px 14px;background:var(--vscode-editor-inactiveSelectionBackground);border-radius:4px;font-size:0.85em;';
+						document.getElementById('chartsState').prepend(todayBar);
+					}
+					let barText = `📅 Today: ${formatNumber(totalIn)} in  ·  ${formatNumber(totalOut)} out  ·  ${eff}% cache`;
+					if (cost && cost.byDay && cost.byDay[todayStr]) {
+						barText += `  ·  ${cost.byDay[todayStr].formatted} est.`;
+					}
+					todayBar.textContent = barText;
+				}
 
 				renderCharts(data);
-				renderTables(data);
+				renderTables(data, cost);
 			}
 
 			function renderCharts(data) {
@@ -351,7 +404,7 @@
 				});
 			}
 
-			function renderTables(data) {
+			function renderTables(data, cost) {
 				const container = document.getElementById('tablesContainer');
 				container.innerHTML = '';
 				const allModels = new Set();
@@ -392,13 +445,15 @@
 
 					if (rows.length > 0) {
 						const totalEff = totalIn > 0 ? Math.round((totalCache / totalIn) * 100) : 0;
-						createTable(container, `<span style="color:${MODEL_COLORS[model]}">●</span> ${model}`, rows, {
+						const modelCost = cost && cost.byModel && cost.byModel[model] ? cost.byModel[model].formatted : null;
+						const titleExtra = modelCost ? '  ·  ' + modelCost + ' est.' : '';
+						createTable(container, `<span style="color:${MODEL_COLORS[model]}">●</span> ${model}${titleExtra}`, rows, {
 							date: 'TOTAL',
 							input: totalIn,
 							output: totalOut,
 							cache: totalEff,
 							calls: totalCalls
-						});
+						}, cost);
 					}
 				});
 
@@ -406,15 +461,18 @@
 				const dailyRows = data.map(day => {
 					const input = day.totals.inputTokens + day.totals.cacheReadTokens;
 					const eff = input > 0 ? Math.round((day.totals.cacheReadTokens / input) * 100) : 0;
-					// Calculate total calls for the day across all models
 					const dayCalls = Object.values(day.models).reduce((sum, model) => sum + (model.calls || 0), 0);
-					return {
+					const row = {
 						date: day.date,
 						input,
 						output: day.totals.outputTokens,
 						cache: eff,
 						calls: dayCalls
 					};
+					if (cost && cost.byDay && cost.byDay[day.date]) {
+						row.cost = cost.byDay[day.date].formatted;
+					}
+					return row;
 				});
 
 				// Calculate Grand Total
@@ -427,16 +485,29 @@
 				});
 				const gEff = gIn > 0 ? Math.round((gCache / gIn) * 100) : 0;
 
-				createTable(container, '📊 DAILY TOTALS (Aggregated)', dailyRows, {
+				const grandTotal = {
 					date: 'GRAND TOTAL',
 					input: gIn,
 					output: gOut,
 					cache: gEff,
 					calls: gCalls
-				});
+				};
+				if (cost) {
+					grandTotal.cost = cost.totalFormatted;
+				}
+
+				createTable(container, '📊 DAILY TOTALS (Aggregated)', dailyRows, grandTotal, cost);
+
+				// Add pricing footnote if cost is enabled
+				if (cost) {
+					const footnote = document.createElement('div');
+					footnote.className = 'pricing-note';
+					footnote.textContent = `💡 Estimated costs based on public API rates as of ${cost.pricingDate}. Actual costs depend on your subscription. Disable via altimeter.showEstimatedCost setting.`;
+					container.appendChild(footnote);
+				}
 			}
 
-			function createTable(container, title, rows, totalRow) {
+			function createTable(container, title, rows, totalRow, cost) {
 				const section = document.createElement('div');
 				section.className = 'table-section';
 				const tableId = 'tbl-' + Math.random().toString(36).substr(2, 9);
@@ -477,7 +548,7 @@
 				// Header
 				const thead = document.createElement('thead');
 				const headerRow = document.createElement('tr');
-				['Date ↕', 'Input ↕', 'Output ↕', 'Cache % ↕', 'API Calls ↕'].forEach((text, i) => {
+				['Date ↕', 'Input ↕', 'Output ↕', 'Cache % ↕', 'API Calls ↕'].concat(cost ? ['Est. Cost ↕'] : []).forEach((text, i) => {
 					const th = document.createElement('th');
 					th.textContent = text;
 					th.onclick = () => sortTable(tableId, i);
@@ -502,6 +573,9 @@
 					tr.appendChild(createCell(formatNumber(row.output)));
 					tr.appendChild(createCell(row.cache + '%'));
 					tr.appendChild(createCell(formatNumber(row.calls || 0)));
+					if (cost) {
+						tr.appendChild(createCell(row.cost || '—'));
+					}
 					tbody.appendChild(tr);
 				});
 
@@ -513,6 +587,9 @@
 				totalTr.appendChild(createCell(formatNumber(totalRow.output)));
 				totalTr.appendChild(createCell(totalRow.cache + '%'));
 				totalTr.appendChild(createCell(formatNumber(totalRow.calls || 0)));
+				if (cost) {
+					totalTr.appendChild(createCell(totalRow.cost || '—'));
+				}
 				tbody.appendChild(totalTr);
 
 				table.appendChild(tbody);

@@ -55,7 +55,36 @@ export interface DailyModelStats {
 	cacheEfficiency: number; // percentage (0-100)
 }
 
-export type StatsPanelToExtension = { command: 'generateStats' };
+// ─────────────────────────────────────────────────────────────────────────────
+// Persistence Types
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * One record in token_history.jsonl.
+ *
+ * Keyed by `cascadeId`. On dedup, the Language Server version wins because it
+ * may have data more recent than what was last flushed to disk.
+ */
+export interface PersistedConversation {
+	/** Cascade (conversation) identifier — primary key for dedup. */
+	cascadeId: string;
+	/** Wall-clock date of the conversation's first call. YYYY-MM-DD local time. */
+	date: string;
+	/** ISO timestamp of the last time this record was written. */
+	lastUpdated: string;
+	/** Per-model token and call counts for this conversation. */
+	models: Record<
+		string,
+		{
+			inputTokens: number;
+			outputTokens: number;
+			cacheReadTokens: number;
+			calls: number;
+		}
+	>;
+}
+
+export type StatsPanelToExtension = { command: 'generateStats' } | { command: 'exportCsv' };
 
 export type ExtensionToStatsPanel =
 	| { command: 'loading'; message: string }
