@@ -31,66 +31,47 @@ export const PRICING_LAST_UPDATED = '2026-04-02';
  *   OpenAI:     https://openai.com/api/pricing/
  */
 export const MODEL_CATALOG: Record<string, ModelInfo> = {
+	// ── Gemini 3 series (blue shades) ────────────────────────────────────────
 	MODEL_PLACEHOLDER_M18: {
 		displayName: 'Gemini 3 Flash',
-		color: '#8AB4F8',
+		color: '#4FC3F7', // light sky blue
 		order: 1,
 		pricing: { inputPerMTok: 1.0, outputPerMTok: 6.0, cacheReadPerMTok: 0.2 },
 	},
 	MODEL_PLACEHOLDER_M8: {
-		displayName: 'Gemini 3 Pro (High)',
-		color: '#185ABC',
+		displayName: 'Gemini Pro 3.1 Pro (High)',
+		color: '#1565C0', // deep navy blue
 		order: 2,
 		pricing: { inputPerMTok: 2.0, outputPerMTok: 12.0, cacheReadPerMTok: 0.5 },
 	},
 	MODEL_PLACEHOLDER_M7: {
-		displayName: 'Gemini 3 Pro (Low)',
-		color: '#1A73E8',
+		displayName: 'Gemini Pro 3.1 Pro (Low)',
+		color: '#1E88E5', // medium blue
 		order: 3,
 		pricing: { inputPerMTok: 2.0, outputPerMTok: 12.0, cacheReadPerMTok: 0.5 },
 	},
-	MODEL_PLACEHOLDER_M12: {
-		displayName: 'Claude Opus 4.5 (Thinking)',
-		color: '#FF6B35',
+	// ── Claude series (orange shades, darker = higher tier) ──────────────────
+	MODEL_PLACEHOLDER_M26: {
+		displayName: 'Claude Opus 4.6 (Thinking)',
+		color: '#BF360C', // deep burnt orange (Opus)
 		order: 4,
 		pricing: { inputPerMTok: 5.0, outputPerMTok: 25.0, cacheReadPerMTok: 0.5 },
 	},
-	MODEL_PLACEHOLDER_M26: {
-		displayName: 'Claude Opus 4.6 (Thinking)',
-		color: '#D94A2F',
+	// Display-name key: resolved via legacy map from "Claude Sonnet 4 6"
+	'Claude Sonnet 4.6 (Thinking)': {
+		displayName: 'Claude Sonnet 4.6 (Thinking)',
+		color: '#E64A19', // strong orange (Sonnet)
 		order: 5,
-		pricing: { inputPerMTok: 5.0, outputPerMTok: 25.0, cacheReadPerMTok: 0.5 },
-	},
-	MODEL_CLAUDE_4_5_SONNET_THINKING: {
-		displayName: 'Claude Sonnet 4.5 (Thinking)',
-		color: '#E37400',
-		order: 6,
 		pricing: { inputPerMTok: 3.0, outputPerMTok: 15.0, cacheReadPerMTok: 0.3 },
 	},
-	MODEL_CLAUDE_4_5_SONNET: {
-		displayName: 'Claude Sonnet 4.5',
-		color: '#F9AB00',
-		order: 7,
-		pricing: { inputPerMTok: 3.0, outputPerMTok: 15.0, cacheReadPerMTok: 0.3 },
-	},
+	// ── OpenAI ───────────────────────────────────────────────────────────────
 	MODEL_OPENAI_GPT_OSS_120B_MEDIUM: {
 		displayName: 'GPT-OSS 120B (Medium)',
 		color: '#10B981',
-		order: 8,
+		order: 6,
 		pricing: { inputPerMTok: 0.18, outputPerMTok: 0.8 },
 	},
-	MODEL_GOOGLE_GEMINI_2_5_FLASH: {
-		displayName: 'Gemini 2.5 Flash',
-		color: '#4285F4',
-		order: 9,
-		pricing: { inputPerMTok: 0.625, outputPerMTok: 5.0, cacheReadPerMTok: 0.125 },
-	},
-	MODEL_GOOGLE_GEMINI_2_5_FLASH_LITE: {
-		displayName: 'Gemini 2.5 Flash Lite',
-		color: '#81C995',
-		order: 10,
-		pricing: { inputPerMTok: 0.1, outputPerMTok: 0.4, cacheReadPerMTok: 0.1 },
-	},
+	// ── Utility / Function calling (neutral grey) ────────────────────────────
 	MODEL_PLACEHOLDER_M50: {
 		displayName: 'Gemini Function',
 		color: '#9AA0A6',
@@ -127,6 +108,23 @@ function _hashColor(str: string): string {
  *   4. Fall through to raw modelId
  */
 export function getModelDisplayName(modelId: string, responseModel?: string): string {
+	// 0. Legacy migration for old persisted display names
+	const legacyMap: Record<string, string> = {
+		'Gemini 3 Flash C': 'Gemini 3 Flash',
+		'Claude Sonnet 4 6': 'Claude Sonnet 4.6 (Thinking)',
+
+		'Gemini 3 Pro (High)': 'Gemini Pro 3.1 Pro (High)',
+		'Gemini 3 Pro (Low)': 'Gemini Pro 3.1 Pro (Low)',
+		'Gemini 3.1 Pro High': 'Gemini Pro 3.1 Pro (High)',
+		'Gemini 3.1 Pro Low': 'Gemini Pro 3.1 Pro (Low)',
+	};
+
+	if (legacyMap[modelId]) {
+		// If the input was an old display name, map it to the new display name and return.
+		// (No catalog lookup needed since we map directly to the final display name).
+		return legacyMap[modelId];
+	}
+
 	// 1. Static catalog hit
 	if (MODEL_CATALOG[modelId]) {
 		return MODEL_CATALOG[modelId].displayName;
@@ -134,7 +132,13 @@ export function getModelDisplayName(modelId: string, responseModel?: string): st
 
 	// 2. Unknown placeholder with responseModel metadata → register dynamically
 	if (responseModel && modelId.startsWith('MODEL_PLACEHOLDER')) {
-		const displayName = _formatResponseModel(responseModel);
+		let displayName = _formatResponseModel(responseModel);
+
+		// Catch dynamically formatted models that need upgrading as well
+		if (legacyMap[displayName]) {
+			displayName = legacyMap[displayName];
+		}
+
 		if (!_dynamicModels[modelId]) {
 			const order = 100 + Object.keys(_dynamicModels).length;
 			_dynamicModels[modelId] = {
