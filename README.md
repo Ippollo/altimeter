@@ -8,14 +8,17 @@
 ## Features
 
 - **Automatic Service Discovery**: Should support separate processes on Windows, macOS, and Linux. See [Architecture](docs/ARCHITECTURE.md) for details.
-- **Token Statistics**: Clear breakdown of **Input**, **Cache**, and **Output** tokens. Includes deep tracking for **Gemini 2.5 Flash** and **Gemini 2.5 Flash Lite** which frequently appear during checkpoint and browser agent operations.
+- **Token Statistics**: Clear breakdown of **Input**, **Cache**, and **Output** tokens. Deep tracking for all models including **Gemini 3 Flash**, **Gemini Pro 3.1 Pro**, **Claude Opus 4.6**, and utility models that appear during checkpoint and browser agent operations.
 - **Statistics Dashboard**: Visual horizontal stacked bar charts and daily breakdown tables for long-term usage trends.
 - **Sidebar**: View current session information and usage stats directly in the sidebar.
+- **Persistent History**: Token usage is saved to a local JSONL file and survives IDE and Language Server restarts. Configurable history window (default 30 days).
+- **Cost Estimation**: Approximate equivalent API cost based on public pricing for each model. Displayed in sidebar and dashboard.
+- **CSV Export**: Export your full token history to CSV for external analysis.
+- **Dynamic Model Discovery**: Unknown models are automatically detected via LS metadata and assigned stable colors — no catalog update needed.
 
 ## Documentation
 
 - [Architecture Overview](docs/ARCHITECTURE.md) - How Altimeter works under the hood.
-- [Contributing Guide](docs/CONTRIBUTING.md) - How to set up the repo and contribute.
 - [Troubleshooting](docs/TROUBLESHOOTING.md) - Common issues and fixes.
 
 ## Inspiration & References
@@ -54,6 +57,9 @@ pnpm run test:unit
 
 # Build and Package
 pnpm run package
+
+# Watch mode (for development)
+pnpm run watch
 ```
 
 ## Contributing
@@ -66,12 +72,21 @@ Contributions are welcome! Please feel free to submit a Pull Request. For major 
 2. **Access**: Look for the **Graph 📈** icon in the VS Code Activity Bar.
 3. **Sidebar**: The Altimeter view will open in the sidebar, displaying token stats for the current session.
 4. **Refresh**: Use the refresh icon in the view title menu to manually fetch the latest stats.
-5. **Statistics Dashboard**: Click the **"Open Statistics"** button (bar chart icon) in the view title menu to open the full dashboard. This view shows detailed horizontal stacked bar charts and daily usage tables for the last 8 days (1 week window).
+5. **Statistics Dashboard**: Click the **"Open Statistics"** button (bar chart icon) in the view title menu to open the full dashboard. This view shows detailed horizontal stacked bar charts and daily usage tables. The history window is configurable via the `altimeter.historyDays` setting (default: 30 days).
 
 ## Commands
 
 - `Altimeter: Refresh Stats`: Manually refresh the data in the side panel.
 - `Altimeter: Open Statistics`: Open the full-screen visual dashboard with historical charts and daily usage tables.
+
+## Configuration
+
+| Setting                       | Default | Description                                                              |
+| ----------------------------- | ------- | ------------------------------------------------------------------------ |
+| `altimeter.chartsExpanded`    | `false` | Whether token distribution charts are expanded by default in the sidebar |
+| `altimeter.historyDays`       | `30`    | Days of history to show in the Statistics dashboard (1–90)               |
+| `altimeter.persistHistory`    | `true`  | Save token history to disk. Disable to opt out of local storage          |
+| `altimeter.showEstimatedCost` | `true`  | Show approximate equivalent API cost based on public pricing             |
 
 ## Privacy & Security
 

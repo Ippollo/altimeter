@@ -68,6 +68,9 @@ class AltimeterViewProvider implements vscode.WebviewViewProvider {
 		// Handle messages from webview
 		webviewView.webview.onDidReceiveMessage(async (message) => {
 			if (message.command === 'refresh') {
+				// Always re-scan for the LS on manual retry — the user may be
+				// retrying because the LS restarted on a new port.
+				client = undefined;
 				await this._fetchCurrentSessionStats();
 			} else if (message.command === 'toggleCharts') {
 				this._chartsExpanded = message.expanded;
@@ -114,6 +117,7 @@ class AltimeterViewProvider implements vscode.WebviewViewProvider {
 
 	public triggerRefresh() {
 		logger.info('[Sidebar] Manual refresh triggered');
+		client = undefined;
 		this._fetchCurrentSessionStats(true);
 	}
 
@@ -253,6 +257,19 @@ class AltimeterViewProvider implements vscode.WebviewViewProvider {
 			this._updateHtml({ stats: finalStats });
 		} catch (e: any) {
 			logger.error(`[Sidebar] Error: ${e.message}`);
+			// Reset client on connection errors so next poll re-discovers the LS.
+			// The LS may have restarted on a different port.
+			// Axios v1+ wraps network errors as ERR_NETWORK with the real code in cause.code.
+			const errorCode = e.cause?.code || e.code || '';
+			if (
+				errorCode === 'ECONNREFUSED' ||
+				errorCode === 'ECONNRESET' ||
+				errorCode === 'ETIMEDOUT' ||
+				e.code === 'ERR_NETWORK'
+			) {
+				logger.info('[Sidebar] Connection lost — will re-scan for LS on next poll.');
+				client = undefined;
+			}
 			this._updateHtml({ error: e.message });
 		}
 	}
