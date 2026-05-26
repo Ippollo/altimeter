@@ -8,3 +8,4 @@ webview-ui/node_modules
 resources/libs/
 .bot.lock
 antigravity.db
+package-lock.json
